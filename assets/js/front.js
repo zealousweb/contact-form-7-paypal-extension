@@ -62,10 +62,11 @@ jQuery( document ).ready( function( $ ) {
 
                         var amount = 0;
                         const amount_attr = $("input[name='cf7pe_amount']").attr("att-cf7pe-name");
+                        var $amountField = $();
                         if (amount_attr) {
-                            var $amountField = $wpcf7_form.find("input[name='" + amount_attr + "']");
+                            $amountField = $wpcf7_form.find("[name='" + amount_attr + "']");
                             if (!$amountField.length) {
-                                $amountField = $("input[name='" + amount_attr + "']");
+                                $amountField = $("[name='" + amount_attr + "']");
                             }
                             if ($amountField.length) {
                                 const amountValue = parseFloat($amountField.val());
@@ -89,6 +90,11 @@ jQuery( document ).ready( function( $ ) {
                             payment_source: data.paymentSource,
                             nonce: CF7PE_ajax_object.nonce  
                         };
+
+                        // Also send the configured field name so server can validate select/option amounts.
+                        if (amount_attr && $amountField.length) {
+                            postData[amount_attr] = $amountField.val();
+                        }
                 
                         $.ajax({
                             url: CF7PE_ajax_object.ajax_url,

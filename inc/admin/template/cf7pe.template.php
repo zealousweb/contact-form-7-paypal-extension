@@ -19,6 +19,7 @@ $sandbox_client_secret  = get_post_meta( $post_id, CF7PE_META_PREFIX . 'sandbox_
 $live_client_id         = get_post_meta( $post_id, CF7PE_META_PREFIX . 'live_client_id', true );
 $live_client_secret     = get_post_meta( $post_id, CF7PE_META_PREFIX . 'live_client_secret', true );
 $amount                 = get_post_meta( $post_id, CF7PE_META_PREFIX . 'amount', true );
+$expected_amount        = get_post_meta( $post_id, CF7PE_META_PREFIX . 'expected_amount', true );
 $email                  = get_post_meta( $post_id, CF7PE_META_PREFIX . 'email', true );
 $description            = get_post_meta( $post_id, CF7PE_META_PREFIX . 'description', true );
 $quantity               = get_post_meta( $post_id, CF7PE_META_PREFIX . 'quantity', true );
@@ -143,6 +144,20 @@ echo '<div class="cf7pe-settings">' .
 					'</th>' .
 					'<td>' .
 						'<input id="' . CF7PE_META_PREFIX . 'amount" class="form-required-fields" name="' . CF7PE_META_PREFIX . 'amount" type="text" value="' . esc_attr( $amount ) . '" ' . ( !empty( $use_paypal ) ? 'required' : '' ) . '/>' .
+					'</td>' .
+				'</tr>' .
+				'<tr class="form-field">' .
+					'<th>' .
+						'<label for="' . CF7PE_META_PREFIX . 'expected_amount">' .
+							__( 'Expected Amount (Optional)', 'accept-paypal-payments-using-contact-form-7' ) .
+						'</label>' .
+						'<span class="cf7pe-tooltip hide-if-no-js" id="cf7pe-expected-amount-field"></span>' .
+					'</th>' .
+					'<td>' .
+						'<input id="' . CF7PE_META_PREFIX . 'expected_amount" name="' . CF7PE_META_PREFIX . 'expected_amount" type="text" value="' . esc_attr( $expected_amount ) . '" placeholder="e.g. 100.00" />' .
+						'<p class="description">' .
+							esc_html__( 'For text/number amount fields with a fixed price, set the server-side expected total here. Hidden and select fields already use the form tag values. Leave empty for variable/donation amounts.', 'accept-paypal-payments-using-contact-form-7' ) .
+						'</p>' .
 					'</td>' .
 				'</tr>' .
 				'<tr class="form-field">' .

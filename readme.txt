@@ -6,11 +6,11 @@ Donate link: http://www.zealousweb.com/payment/
 Requires at least: 3.0.1
 Tested up to: 7.1.3
 Requires PHP: 5.6
-Stable tag: 4.0.8
+Stable tag: 4.0.9
 License: GPLv3 or later License
 CF7 requires at least: 3.0
 CF7 tested up to: 6.2.3
-Version: 4.0.8
+Version: 4.0.9
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
 Integrate PayPal Submit button in Contact Form 7 to Enjoy Quick Online Payments.
@@ -117,6 +117,10 @@ No, you can use a Standard PayPal account.
 On-Site Payment allows users to complete credit card transactions directly on your website without being redirected to an external payment gateway.
 
 == Changelog ==
+
+= 4.0.9 =
+* Security: Expected payment amount is taken from the Contact Form 7 form definition (hidden/select tag values) or optional Expected Amount setting — not from the client request — for both order creation and capture validation. (Follow-up to 4.0.8; reported by kta1kri)
+* Security: Enabled CURLOPT_SSL_VERIFYPEER for PayPal API cURL requests.
 
 = 4.0.8 =
 * Security: On-site (JS SDK) payments no longer trust the client-supplied amount when creating or capturing PayPal orders. The expected total is computed from form field configuration (same as the redirect path), verified before capture, and mismatched amount/currency is rejected so underpayment cannot be recorded as Succeeded.(Reported by kta1kri (https://github.com/kta1kri))
@@ -244,6 +248,10 @@ On-Site Payment allows users to complete credit card transactions directly on yo
 * Initial Release
 
 == Upgrade Notice ==
+
+= 4.0.9 =
+* Security: Expected payment amount is taken from the Contact Form 7 form definition (hidden/select tag values) or optional Expected Amount setting — not from the client request — for both order creation and capture validation. (Follow-up to 4.0.8; reported by kta1kri)
+* Security: Enabled CURLOPT_SSL_VERIFYPEER for PayPal API cURL requests.
 
 = 4.0.8 =
 * Security: On-site (JS SDK) payments no longer trust the client-supplied amount when creating or capturing PayPal orders. The expected total is computed from form field configuration (same as the redirect path), verified before capture, and mismatched amount/currency is rejected so underpayment cannot be recorded as Succeeded.(Reported by kta1kri (https://github.com/kta1kri))

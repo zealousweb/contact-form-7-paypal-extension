@@ -486,24 +486,24 @@ if ( !class_exists( 'CF7PE' ) ) {
 				return;
 			}
 
-			// Compute amount from form field config (same formula as redirect path).
-			$amount_field   = get_post_meta( $form_id, CF7PE_META_PREFIX . 'amount', true );
-			$quantity_field = get_post_meta( $form_id, CF7PE_META_PREFIX . 'quantity', true );
-			$currency       = get_post_meta( $form_id, CF7PE_META_PREFIX . 'currency', true );
-
-			$amount_val = 0;
-			if ( ! empty( $amount_field ) && isset( $_POST[ $amount_field ] ) ) {
-				$amount_val = floatval( $_POST[ $amount_field ] );
-			} elseif ( isset( $_POST['amount'] ) ) {
-				$amount_val = floatval( $_POST['amount'] );
+			// Authoritative amount from form definition (hidden/select/expected meta) — not client POST.
+			$currency = get_post_meta( $form_id, CF7PE_META_PREFIX . 'currency', true );
+			$posted   = array();
+			if ( ! empty( $_POST ) && is_array( $_POST ) ) {
+				$posted = wp_unslash( $_POST );
 			}
 
-			$quanity_val = '';
-			if ( ! empty( $quantity_field ) && isset( $_POST[ $quantity_field ] ) ) {
-				$quanity_val = floatval( $_POST[ $quantity_field ] );
+			$expected = ( isset( CF7PE()->lib ) && is_object( CF7PE()->lib ) )
+				? CF7PE()->lib->get_expected_payable_amount( $form_id, $posted )
+				: array( 'ok' => false, 'message' => 'Payment library unavailable.', 'amount' => 0 );
+
+			if ( empty( $expected['ok'] ) ) {
+				$response['msg'] = ! empty( $expected['message'] ) ? $expected['message'] : 'Invalid amount';
+				wp_send_json( $response );
+				return;
 			}
 
-			$amount = (float) ( empty( $quanity_val ) ? $amount_val : ( $quanity_val * $amount_val ) );
+			$amount = (float) $expected['amount'];
 			if ( $amount <= 0 ) {
 				$response['msg'] = 'Invalid amount';
 				wp_send_json( $response );
@@ -556,7 +556,7 @@ if ( !class_exists( 'CF7PE' ) ) {
 			$ch = curl_init();
 			curl_setopt($ch, CURLOPT_URL, $paypalAuthAPI);
 			curl_setopt($ch, CURLOPT_HEADER, false);
-			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 			curl_setopt($ch, CURLOPT_POST, true);
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 			curl_setopt($ch, CURLOPT_USERPWD, $paypalClientID.":".$paypalSecret);
@@ -596,7 +596,7 @@ if ( !class_exists( 'CF7PE' ) ) {
 			$ch = curl_init();
 			curl_setopt($ch, CURLOPT_URL, $paypalAPI.'/orders/');
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 			curl_setopt($ch, CURLOPT_HTTPHEADER, array(
 				'Content-Type: application/json',
 				'Authorization: Bearer '. $accessToken

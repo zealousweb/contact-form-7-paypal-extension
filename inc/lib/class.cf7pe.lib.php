@@ -348,8 +348,7 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 		
 			/* Get PayPal access token via cURL */
 			$ch = curl_init();
-			curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 			curl_setopt($ch, CURLOPT_URL, $curl_token_url);
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
 			curl_setopt($ch, CURLOPT_POSTFIELDS, "grant_type=client_credentials");
@@ -377,7 +376,7 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 			/* Get sale id via cURL */
 			$curl = curl_init($curl_sale_url.$transaction_id);
 			curl_setopt($curl, CURLOPT_POST, false);
-			curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
+			curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
 			curl_setopt($curl, CURLOPT_HEADER, false);
 			curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
 			curl_setopt($curl, CURLOPT_HTTPHEADER, array(
@@ -540,7 +539,7 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 				$apiContext->setConfig(
 					array(
 						'mode'			 => $apimode,
-						'http.CURLOPT_SSL_VERIFYPEER' => false,
+						'http.CURLOPT_SSL_VERIFYPEER' => true,
 					)
 				);
 
@@ -788,41 +787,18 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 					$description = ( ( !empty( $description ) && array_key_exists( $description, $posted_data ) ) ? $posted_data[$description] : get_bloginfo( 'name' ) );
 					add_filter( 'wpcf7_skip_mail', array( $this, 'filter__wpcf7_skip_mail' ), 20 );
 
-					$amount_val  = ( ( !empty( $amount ) && array_key_exists( $amount, $posted_data ) ) ? floatval( $posted_data[$amount] ) : '0' );
-					$quanity_val = ( ( !empty( $quantity ) && array_key_exists( $quantity, $posted_data ) ) ? floatval( $posted_data[$quantity] ) : '' );
-
 					$description_val = ( ( !empty( $description ) && array_key_exists( $description, $posted_data ) ) ? $posted_data[$description] : get_bloginfo( 'name' ) );
 
-					if (
-						!empty( $amount )
-						&& array_key_exists( $amount, $posted_data )
-						&& is_array( $posted_data[$amount] )
-						&& !empty( $posted_data[$amount] )
-					) {
-						$val = 0;
-						foreach ( $posted_data[$amount] as $k => $value ) {
-							$val = $val + floatval($value);
-						}
-						$amount_val = $val;
-					}
-
-					if (
-						!empty( $quantity )
-						&& array_key_exists( $quantity, $posted_data )
-						&& is_array( $posted_data[$quantity] )
-						&& !empty( $posted_data[$quantity] )
-					) {
-						$qty_val = 0;
-						foreach ( $posted_data[$quantity] as $k => $qty ) {
-							$qty_val = $qty_val + floatval($qty);
-						}
-						$quanity_val = $qty_val;
-					}
-
-					if ( empty( $amount_val ) ) {
-						$_SESSION[ CF7PE_META_PREFIX . 'amount_error' . $form_ID ] = __( 'Empty Amount field or Invalid configuration.', CF7PE_PREFIX );
+					$expected_amount = $this->get_expected_payable_amount( $form_ID, is_array( $posted_data ) ? $posted_data : array() );
+					if ( empty( $expected_amount['ok'] ) ) {
+						$_SESSION[ CF7PE_META_PREFIX . 'amount_error' . $form_ID ] = ! empty( $expected_amount['message'] )
+							? $expected_amount['message']
+							: __( 'Empty Amount field or Invalid configuration.', CF7PE_PREFIX );
 						return;
 					}
+
+					$amount_val  = (float) $expected_amount['unit'];
+					$quanity_val = ( ! empty( $quantity ) ) ? (float) $expected_amount['quantity'] : '';
 
 					// PayPal settings. Change these to your account details and the relevant URLs
 					// for your site.
@@ -842,7 +818,7 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 							'log.FileName'   => CF7PE_DIR . '/inc/lib/log/paypal.log',
 							'log.LogLevel'   => 'DEBUG',
 							'mode'			 => $apimode,
-							'http.CURLOPT_SSL_VERIFYPEER' => false,
+							'http.CURLOPT_SSL_VERIFYPEER' => true,
 						)
 					);
 
@@ -1239,6 +1215,283 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 		}
 
 		/**
+		 * Find a CF7 form tag by field name.
+		 *
+		 * @param int    $form_id
+		 * @param string $field_name
+		 * @return object|null
+		 */
+		function get_form_tag_by_name( $form_id, $field_name ) {
+			if ( empty( $form_id ) || empty( $field_name ) || ! class_exists( 'WPCF7_ContactForm' ) ) {
+				return null;
+			}
+
+			$contact_form = WPCF7_ContactForm::get_instance( $form_id );
+			if ( ! $contact_form ) {
+				return null;
+			}
+
+			foreach ( (array) $contact_form->scan_form_tags() as $tag ) {
+				if ( ! empty( $tag->name ) && $tag->name === $field_name ) {
+					return $tag;
+				}
+			}
+
+			return null;
+		}
+
+		/**
+		 * Parse CF7 select/menu option values (supports "value|label").
+		 *
+		 * @param array $values
+		 * @return float[]
+		 */
+		function parse_tag_option_amounts( $values ) {
+			$allowed = array();
+			foreach ( (array) $values as $value ) {
+				$value = (string) $value;
+				if ( strpos( $value, '|' ) !== false ) {
+					$parts = explode( '|', $value, 2 );
+					$value = $parts[0];
+				}
+				$value = trim( $value );
+				if ( $value === '' || ! is_numeric( $value ) ) {
+					continue;
+				}
+				$allowed[] = (float) $value;
+			}
+			return $allowed;
+		}
+
+		/**
+		 * Resolve one numeric field from the form definition (not from client trust).
+		 *
+		 * Hidden / single-value tags: value comes from scan_form_tags().
+		 * Select/menu: posted value must be one of the configured options.
+		 * Free text/number: use cf7pe_expected_amount meta when set; otherwise posted value.
+		 *
+		 * @param int         $form_id
+		 * @param string      $field_name
+		 * @param array       $posted_data
+		 * @param string|null $fixed_meta_key Optional post meta for fixed free-text amounts.
+		 * @return array{ok:bool,value:float,message:string}
+		 */
+		function resolve_amount_field_value( $form_id, $field_name, $posted_data = array(), $fixed_meta_key = null ) {
+			$result = array(
+				'ok'      => false,
+				'value'   => 0.0,
+				'message' => 'Invalid amount field configuration.',
+			);
+
+			if ( empty( $field_name ) ) {
+				$result['message'] = 'Amount field is not configured.';
+				return $result;
+			}
+
+			$posted_data  = is_array( $posted_data ) ? $posted_data : array();
+			$posted_raw   = array_key_exists( $field_name, $posted_data ) ? $posted_data[ $field_name ] : null;
+			$posted_list  = array();
+			if ( is_array( $posted_raw ) ) {
+				$posted_list = $posted_raw;
+			} elseif ( $posted_raw !== null && $posted_raw !== '' ) {
+				$posted_list = array( $posted_raw );
+			}
+
+			$tag      = $this->get_form_tag_by_name( $form_id, $field_name );
+			$basetype = ( $tag && ! empty( $tag->basetype ) ) ? $tag->basetype : '';
+			$type     = ( $tag && ! empty( $tag->type ) ) ? $tag->type : '';
+			$values   = ( $tag && ! empty( $tag->values ) ) ? (array) $tag->values : array();
+
+			$is_hidden = ( $basetype === 'hidden' || strpos( $type, 'hidden' ) !== false );
+			$is_select = in_array( $basetype, array( 'select', 'checkbox', 'radio' ), true )
+				|| strpos( $type, 'select' ) !== false
+				|| strpos( $type, 'checkbox' ) !== false
+				|| strpos( $type, 'radio' ) !== false;
+
+			// Fixed amount from plugin settings (for free-text / number fields).
+			$fixed_expected = null;
+			if ( ! empty( $fixed_meta_key ) ) {
+				$meta_val = get_post_meta( $form_id, $fixed_meta_key, true );
+				if ( $meta_val !== '' && $meta_val !== null && is_numeric( $meta_val ) ) {
+					$fixed_expected = (float) $meta_val;
+				}
+			}
+
+			if ( $is_hidden ) {
+				$allowed = $this->parse_tag_option_amounts( $values );
+				if ( empty( $allowed ) ) {
+					$result['message'] = 'Hidden amount field has no configured value in the form definition.';
+					return $result;
+				}
+				$result['ok']      = true;
+				$result['value']   = (float) $allowed[0];
+				$result['message'] = '';
+				return $result;
+			}
+
+			if ( $is_select ) {
+				$allowed = $this->parse_tag_option_amounts( $values );
+				if ( empty( $allowed ) ) {
+					$result['message'] = 'Amount select field has no configured options.';
+					return $result;
+				}
+
+				if ( empty( $posted_list ) ) {
+					$result['message'] = 'Amount option is missing or invalid.';
+					return $result;
+				}
+
+				$sum = 0.0;
+				foreach ( $posted_list as $posted_item ) {
+					if ( $posted_item === '' || ! is_numeric( $posted_item ) ) {
+						$result['message'] = 'Submitted amount is not an allowed form option.';
+						return $result;
+					}
+					$posted_val = (float) $posted_item;
+					$matched    = false;
+					foreach ( $allowed as $option_val ) {
+						if ( abs( $posted_val - $option_val ) < 0.005 ) {
+							$matched    = true;
+							$posted_val = $option_val;
+							break;
+						}
+					}
+					if ( ! $matched ) {
+						$result['message'] = 'Submitted amount is not an allowed form option.';
+						return $result;
+					}
+					$sum += $posted_val;
+				}
+
+				$result['ok']      = true;
+				$result['value']   = $sum;
+				$result['message'] = '';
+				return $result;
+			}
+
+			// Free text / number / other: prefer server-side expected amount meta.
+			if ( $fixed_expected !== null ) {
+				$result['ok']      = true;
+				$result['value']   = $fixed_expected;
+				$result['message'] = '';
+				return $result;
+			}
+
+			// Tag default value (e.g. [number amount "100"]).
+			$defaults = $this->parse_tag_option_amounts( $values );
+			if ( count( $defaults ) === 1 ) {
+				$result['ok']      = true;
+				$result['value']   = (float) $defaults[0];
+				$result['message'] = '';
+				return $result;
+			}
+
+			// Variable amount forms: allow posted value (donations / user-chosen).
+			if ( empty( $posted_list ) ) {
+				$result['message'] = 'Amount is missing or invalid.';
+				return $result;
+			}
+
+			$sum = 0.0;
+			foreach ( $posted_list as $posted_item ) {
+				if ( $posted_item === '' || ! is_numeric( $posted_item ) ) {
+					$result['message'] = 'Amount is missing or invalid.';
+					return $result;
+				}
+				$sum += (float) $posted_item;
+			}
+
+			$result['ok']      = true;
+			$result['value']   = $sum;
+			$result['message'] = '';
+			return $result;
+		}
+
+		/**
+		 * Compute the authoritative payable total for a form (amount × quantity).
+		 * Never uses client-controlled values for fixed/hidden amount fields.
+		 *
+		 * @param int   $form_id
+		 * @param array $posted_data
+		 * @return array{ok:bool,amount:float,unit:float,quantity:float,message:string}
+		 */
+		function get_expected_payable_amount( $form_id, $posted_data = array() ) {
+			$result = array(
+				'ok'       => false,
+				'amount'   => 0.0,
+				'unit'     => 0.0,
+				'quantity' => 1.0,
+				'message'  => 'Unable to resolve expected payment amount.',
+			);
+
+			$form_id     = intval( $form_id );
+			$posted_data = is_array( $posted_data ) ? $posted_data : array();
+
+			$amount_field   = get_post_meta( $form_id, CF7PE_META_PREFIX . 'amount', true );
+			$quantity_field = get_post_meta( $form_id, CF7PE_META_PREFIX . 'quantity', true );
+
+			// AJAX create_order sends a generic "amount" key; map it onto the configured field name.
+			if ( ! empty( $amount_field ) && ! array_key_exists( $amount_field, $posted_data ) && array_key_exists( 'amount', $posted_data ) ) {
+				$posted_data[ $amount_field ] = $posted_data['amount'];
+			}
+			if ( ! empty( $quantity_field ) && ! array_key_exists( $quantity_field, $posted_data ) && array_key_exists( 'quantity', $posted_data ) ) {
+				$posted_data[ $quantity_field ] = $posted_data['quantity'];
+			}
+
+			$amount_res = $this->resolve_amount_field_value(
+				$form_id,
+				$amount_field,
+				$posted_data,
+				CF7PE_META_PREFIX . 'expected_amount'
+			);
+
+			if ( empty( $amount_res['ok'] ) ) {
+				$result['message'] = $amount_res['message'];
+				return $result;
+			}
+
+			$unit        = (float) $amount_res['value'];
+			$quantity    = 1.0;
+			$quanity_val = '';
+
+			if ( ! empty( $quantity_field ) ) {
+				$qty_posted = array_key_exists( $quantity_field, $posted_data ) || array_key_exists( 'quantity', $posted_data );
+				$qty_tag    = $this->get_form_tag_by_name( $form_id, $quantity_field );
+				$qty_base   = ( $qty_tag && ! empty( $qty_tag->basetype ) ) ? $qty_tag->basetype : '';
+				$qty_type   = ( $qty_tag && ! empty( $qty_tag->type ) ) ? $qty_tag->type : '';
+				$qty_hidden = ( $qty_base === 'hidden' || strpos( $qty_type, 'hidden' ) !== false );
+
+				$qty_res = $this->resolve_amount_field_value( $form_id, $quantity_field, $posted_data, null );
+				if ( empty( $qty_res['ok'] ) ) {
+					// Preserve legacy on-site AJAX behavior when quantity was not posted and is not fixed/hidden.
+					if ( ! $qty_hidden && ! $qty_posted ) {
+						$quanity_val = '';
+						$quantity    = 1.0;
+					} else {
+						$result['message'] = ! empty( $qty_res['message'] ) ? $qty_res['message'] : 'Quantity field is invalid.';
+						return $result;
+					}
+				} else {
+					$quanity_val = (float) $qty_res['value'];
+					$quantity    = $quanity_val;
+				}
+			}
+
+			$payable = (float) ( empty( $quanity_val ) ? $unit : ( $quanity_val * $unit ) );
+			if ( $payable <= 0 ) {
+				$result['message'] = 'Invalid amount';
+				return $result;
+			}
+
+			$result['ok']       = true;
+			$result['amount']   = $payable;
+			$result['unit']     = $unit;
+			$result['quantity'] = $quantity;
+			$result['message']  = '';
+			return $result;
+		}
+
+		/**
 		 * Process on-site payment directly without AJAX
 		 */
 		function process_onsite_payment($form_id, $order_id, $posted_data) {
@@ -1268,7 +1521,7 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 			$ch = curl_init();
 			curl_setopt($ch, CURLOPT_URL, $paypalAuthAPI);
 			curl_setopt($ch, CURLOPT_HEADER, false);
-			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 			curl_setopt($ch, CURLOPT_POST, true);
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 			curl_setopt($ch, CURLOPT_USERPWD, $paypalClientID.":".$paypalSecret);
@@ -1288,7 +1541,7 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 			$ch = curl_init();
 			curl_setopt($ch, CURLOPT_URL, $paypalAPI.'/orders/'.$order_id.'/capture');
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 			curl_setopt($ch, CURLOPT_HTTPHEADER, array(
 				'Content-Type: application/json',
 				'Authorization: Bearer '. $accessToken,
@@ -1343,16 +1596,13 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 				$acceptable_statuses = array( 'COMPLETED', 'APPROVED', 'PENDING' );
 				if ( ! empty( $transaction_id ) && in_array( $payment_status, $acceptable_statuses, true ) && $treat_as_succeeded ) {
 
-					// Validate captured amount against form field total (do not trust client order amount).
-					$amount_field   = get_post_meta( $form_id, CF7PE_META_PREFIX . 'amount', true );
-					$quantity_field = get_post_meta( $form_id, CF7PE_META_PREFIX . 'quantity', true );
-					$currency       = get_post_meta( $form_id, CF7PE_META_PREFIX . 'currency', true );
-					$amount_val     = ( ( ! empty( $amount_field ) && is_array( $posted_data ) && array_key_exists( $amount_field, $posted_data ) ) ? floatval( $posted_data[ $amount_field ] ) : 0 );
-					$quanity_val    = ( ( ! empty( $quantity_field ) && is_array( $posted_data ) && array_key_exists( $quantity_field, $posted_data ) ) ? floatval( $posted_data[ $quantity_field ] ) : '' );
-					$amountPayable  = (float) ( empty( $quanity_val ) ? $amount_val : ( $quanity_val * $amount_val ) );
+					// Validate captured amount against form definition (not client-posted amount).
+					$currency      = get_post_meta( $form_id, CF7PE_META_PREFIX . 'currency', true );
+					$expected      = $this->get_expected_payable_amount( $form_id, is_array( $posted_data ) ? $posted_data : array() );
+					$amountPayable = ( ! empty( $expected['ok'] ) ) ? (float) $expected['amount'] : 0.0;
 
-					if ( $amountPayable <= 0 || abs( round( (float) $amount_value, 2 ) - round( $amountPayable, 2 ) ) >= 0.005 ) {
-						$result['message'] = 'Payment amount does not match the form total.';
+					if ( empty( $expected['ok'] ) || $amountPayable <= 0 || abs( round( (float) $amount_value, 2 ) - round( $amountPayable, 2 ) ) >= 0.005 ) {
+						$result['message'] = ! empty( $expected['message'] ) ? $expected['message'] : 'Payment amount does not match the form total.';
 						return $result;
 					}
 

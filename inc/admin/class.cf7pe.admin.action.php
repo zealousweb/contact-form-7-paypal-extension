@@ -294,6 +294,7 @@ if ( !class_exists( 'CF7PE_Admin_Action' ) ){
 				CF7PE_META_PREFIX . 'live_client_id',
 				CF7PE_META_PREFIX . 'live_client_secret',
 				CF7PE_META_PREFIX . 'amount',
+				CF7PE_META_PREFIX . 'expected_amount',
 				CF7PE_META_PREFIX . 'quantity',
 				CF7PE_META_PREFIX . 'email',
 				CF7PE_META_PREFIX . 'description',
