@@ -120,6 +120,7 @@ On-Site Payment allows users to complete credit card transactions directly on yo
 
 = 4.0.9 =
 * Security: Expected payment amount is taken from the Contact Form 7 form definition (hidden/select tag values) or optional Expected Amount setting — not from the client request — for both order creation and capture validation. (Follow-up to 4.0.8; reported by kta1kri)
+* Security: Quantity is validated as a whole number of at least 1 (within the CF7 tag min/max when set) for create_order and capture; tag defaults are no longer treated as fixed quantity/amount values. (Follow-up reported by kta1kri)
 * Security: Enabled CURLOPT_SSL_VERIFYPEER for PayPal API cURL requests.
 
 = 4.0.8 =
@@ -251,6 +252,7 @@ On-Site Payment allows users to complete credit card transactions directly on yo
 
 = 4.0.9 =
 * Security: Expected payment amount is taken from the Contact Form 7 form definition (hidden/select tag values) or optional Expected Amount setting — not from the client request — for both order creation and capture validation. (Follow-up to 4.0.8; reported by kta1kri)
+* Security: Quantity is validated as a whole number of at least 1 (within the CF7 tag min/max when set) for create_order and capture; tag defaults are no longer treated as fixed quantity/amount values. (Follow-up reported by kta1kri)
 * Security: Enabled CURLOPT_SSL_VERIFYPEER for PayPal API cURL requests.
 
 = 4.0.8 =

@@ -219,6 +219,7 @@ if ( !class_exists( 'CF7PE' ) ) {
             $currency               = get_post_meta( $form_id, CF7PE_META_PREFIX . 'currency', true );
 			$enable_on_site_payment = get_post_meta( $form_id, CF7PE_META_PREFIX . 'enable_on_site_payment', true );
 			$amount                 = get_post_meta( $form_id, CF7PE_META_PREFIX . 'amount', true );
+			$quantity_field         = get_post_meta( $form_id, CF7PE_META_PREFIX . 'quantity', true );
 
             if(!empty($mode_sandbox)) {
                 $client_id = $sandbox_client_id;
@@ -276,7 +277,10 @@ if ( !class_exists( 'CF7PE' ) ) {
 										</div>
 									</div>
 									<input type="hidden" name="cf7pe_on_site_payment" value="cf7pe_on_site_payment">
-									<input type="hidden" name="cf7pe_amount" att-cf7pe-name="<?php echo $amount;?>">
+									<input type="hidden" name="cf7pe_amount" att-cf7pe-name="<?php echo esc_attr( $amount ); ?>">
+									<?php if ( ! empty( $quantity_field ) ) { ?>
+									<input type="hidden" name="cf7pe_quantity" att-cf7pe-name="<?php echo esc_attr( $quantity_field ); ?>">
+									<?php } ?>
 								<?php } else{
 									echo '['.$tag->type. ' ' .$tag->name. ' '  .$class. ']';
 								}

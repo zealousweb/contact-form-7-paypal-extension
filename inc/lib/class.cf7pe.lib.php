@@ -1264,11 +1264,51 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 		}
 
 		/**
+		 * Whether a value is a whole number (integer quantity).
+		 *
+		 * @param mixed $value
+		 * @return bool
+		 */
+		function is_whole_number( $value ) {
+			if ( ! is_numeric( $value ) ) {
+				return false;
+			}
+			$float_val = (float) $value;
+			return abs( $float_val - round( $float_val ) ) < 0.0000001;
+		}
+
+		/**
+		 * Read min/max constraints from a CF7 form tag (number/range options).
+		 *
+		 * @param object|null $tag
+		 * @return array{min:float|null,max:float|null}
+		 */
+		function get_tag_numeric_bounds( $tag ) {
+			$bounds = array(
+				'min' => null,
+				'max' => null,
+			);
+			if ( ! $tag || ! is_object( $tag ) || ! method_exists( $tag, 'get_option' ) ) {
+				return $bounds;
+			}
+			$min = $tag->get_option( 'min', 'signed_num', true );
+			$max = $tag->get_option( 'max', 'signed_num', true );
+			if ( $min !== false && $min !== null && $min !== '' && is_numeric( $min ) ) {
+				$bounds['min'] = (float) $min;
+			}
+			if ( $max !== false && $max !== null && $max !== '' && is_numeric( $max ) ) {
+				$bounds['max'] = (float) $max;
+			}
+			return $bounds;
+		}
+
+		/**
 		 * Resolve one numeric field from the form definition (not from client trust).
 		 *
-		 * Hidden / single-value tags: value comes from scan_form_tags().
+		 * Hidden tags: value comes from scan_form_tags().
 		 * Select/menu: posted value must be one of the configured options.
 		 * Free text/number: use cf7pe_expected_amount meta when set; otherwise posted value.
+		 * Tag defaults (e.g. [number amount "100"]) are suggestions only — not fixed prices.
 		 *
 		 * @param int         $form_id
 		 * @param string      $field_name
@@ -1377,16 +1417,8 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 				return $result;
 			}
 
-			// Tag default value (e.g. [number amount "100"]).
-			$defaults = $this->parse_tag_option_amounts( $values );
-			if ( count( $defaults ) === 1 ) {
-				$result['ok']      = true;
-				$result['value']   = (float) $defaults[0];
-				$result['message'] = '';
-				return $result;
-			}
-
 			// Variable amount forms: allow posted value (donations / user-chosen).
+			// Tag defaults are UI suggestions only — do not treat them as fixed prices.
 			if ( empty( $posted_list ) ) {
 				$result['message'] = 'Amount is missing or invalid.';
 				return $result;
@@ -1408,8 +1440,136 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 		}
 
 		/**
+		 * Resolve quantity from the form definition / submitted value.
+		 *
+		 * Hidden: value from scan_form_tags().
+		 * Select/radio/checkbox: must match configured options.
+		 * Free text/number: use submitted value only — ignore tag defaults.
+		 * Quantity must be a whole number of at least 1, within tag min/max when set.
+		 *
+		 * @param int   $form_id
+		 * @param string $field_name
+		 * @param array  $posted_data
+		 * @return array{ok:bool,value:float,message:string}
+		 */
+		function resolve_quantity_field_value( $form_id, $field_name, $posted_data = array() ) {
+			$result = array(
+				'ok'      => false,
+				'value'   => 0.0,
+				'message' => 'Invalid quantity.',
+			);
+
+			if ( empty( $field_name ) ) {
+				$result['message'] = 'Quantity field is not configured.';
+				return $result;
+			}
+
+			$posted_data = is_array( $posted_data ) ? $posted_data : array();
+			$posted_raw  = array_key_exists( $field_name, $posted_data ) ? $posted_data[ $field_name ] : null;
+			$posted_list = array();
+			if ( is_array( $posted_raw ) ) {
+				$posted_list = $posted_raw;
+			} elseif ( $posted_raw !== null && $posted_raw !== '' ) {
+				$posted_list = array( $posted_raw );
+			}
+
+			$tag      = $this->get_form_tag_by_name( $form_id, $field_name );
+			$basetype = ( $tag && ! empty( $tag->basetype ) ) ? $tag->basetype : '';
+			$type     = ( $tag && ! empty( $tag->type ) ) ? $tag->type : '';
+			$values   = ( $tag && ! empty( $tag->values ) ) ? (array) $tag->values : array();
+			$bounds   = $this->get_tag_numeric_bounds( $tag );
+
+			$is_hidden = ( $basetype === 'hidden' || strpos( $type, 'hidden' ) !== false );
+			$is_select = in_array( $basetype, array( 'select', 'checkbox', 'radio' ), true )
+				|| strpos( $type, 'select' ) !== false
+				|| strpos( $type, 'checkbox' ) !== false
+				|| strpos( $type, 'radio' ) !== false;
+
+			$quantity_val = null;
+
+			if ( $is_hidden ) {
+				$allowed = $this->parse_tag_option_amounts( $values );
+				if ( empty( $allowed ) ) {
+					$result['message'] = 'Hidden quantity field has no configured value in the form definition.';
+					return $result;
+				}
+				$quantity_val = (float) $allowed[0];
+			} elseif ( $is_select ) {
+				$allowed = $this->parse_tag_option_amounts( $values );
+				if ( empty( $allowed ) ) {
+					$result['message'] = 'Quantity select field has no configured options.';
+					return $result;
+				}
+				if ( empty( $posted_list ) ) {
+					$result['message'] = 'Quantity option is missing or invalid.';
+					return $result;
+				}
+				$sum = 0.0;
+				foreach ( $posted_list as $posted_item ) {
+					if ( $posted_item === '' || ! is_numeric( $posted_item ) ) {
+						$result['message'] = 'Submitted quantity is not an allowed form option.';
+						return $result;
+					}
+					$posted_val = (float) $posted_item;
+					$matched    = false;
+					foreach ( $allowed as $option_val ) {
+						if ( abs( $posted_val - $option_val ) < 0.005 ) {
+							$matched    = true;
+							$posted_val = $option_val;
+							break;
+						}
+					}
+					if ( ! $matched ) {
+						$result['message'] = 'Submitted quantity is not an allowed form option.';
+						return $result;
+					}
+					$sum += $posted_val;
+				}
+				$quantity_val = $sum;
+			} else {
+				// Free text / number: submitted value only (tag default is not authoritative).
+				if ( empty( $posted_list ) ) {
+					$result['message'] = 'Quantity is missing or invalid.';
+					return $result;
+				}
+				if ( count( $posted_list ) !== 1 || $posted_list[0] === '' || ! is_numeric( $posted_list[0] ) ) {
+					$result['message'] = 'Quantity is missing or invalid.';
+					return $result;
+				}
+				$quantity_val = (float) $posted_list[0];
+			}
+
+			if ( ! $this->is_whole_number( $quantity_val ) ) {
+				$result['message'] = 'Quantity must be a whole number.';
+				return $result;
+			}
+
+			$quantity_val = (float) round( $quantity_val );
+
+			// Always require at least 1; also enforce tag min/max when present.
+			$min_allowed = 1.0;
+			if ( $bounds['min'] !== null ) {
+				$min_allowed = max( 1.0, (float) $bounds['min'] );
+			}
+			if ( $quantity_val < $min_allowed ) {
+				$result['message'] = 'Quantity must be at least ' . $min_allowed . '.';
+				return $result;
+			}
+			if ( $bounds['max'] !== null && $quantity_val > (float) $bounds['max'] ) {
+				$result['message'] = 'Quantity must be at most ' . (float) $bounds['max'] . '.';
+				return $result;
+			}
+
+			$result['ok']      = true;
+			$result['value']   = $quantity_val;
+			$result['message'] = '';
+			return $result;
+		}
+
+		/**
 		 * Compute the authoritative payable total for a form (amount × quantity).
 		 * Never uses client-controlled values for fixed/hidden amount fields.
+		 * Quantity uses submitted whole numbers (>= 1) within tag min/max; tag defaults are ignored.
 		 *
 		 * @param int   $form_id
 		 * @param array $posted_data
@@ -1461,7 +1621,7 @@ if ( !class_exists( 'CF7PE_Lib' ) ) {
 				$qty_type   = ( $qty_tag && ! empty( $qty_tag->type ) ) ? $qty_tag->type : '';
 				$qty_hidden = ( $qty_base === 'hidden' || strpos( $qty_type, 'hidden' ) !== false );
 
-				$qty_res = $this->resolve_amount_field_value( $form_id, $quantity_field, $posted_data, null );
+				$qty_res = $this->resolve_quantity_field_value( $form_id, $quantity_field, $posted_data );
 				if ( empty( $qty_res['ok'] ) ) {
 					// Preserve legacy on-site AJAX behavior when quantity was not posted and is not fixed/hidden.
 					if ( ! $qty_hidden && ! $qty_posted ) {

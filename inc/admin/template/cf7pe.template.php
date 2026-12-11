@@ -156,7 +156,7 @@ echo '<div class="cf7pe-settings">' .
 					'<td>' .
 						'<input id="' . CF7PE_META_PREFIX . 'expected_amount" name="' . CF7PE_META_PREFIX . 'expected_amount" type="text" value="' . esc_attr( $expected_amount ) . '" placeholder="e.g. 100.00" />' .
 						'<p class="description">' .
-							esc_html__( 'For text/number amount fields with a fixed price, set the server-side expected total here. Hidden and select fields already use the form tag values. Leave empty for variable/donation amounts.', 'accept-paypal-payments-using-contact-form-7' ) .
+							esc_html__( 'For text/number amount fields with a fixed price, set the server-side expected total here. Tag defaults (e.g. [number amount "100"]) are suggestions only and are not used as the charge amount. Hidden and select fields already use the form tag values. Leave empty for variable/donation amounts.', 'accept-paypal-payments-using-contact-form-7' ) .
 						'</p>' .
 					'</td>' .
 				'</tr>' .

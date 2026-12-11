@@ -95,7 +95,21 @@ jQuery( document ).ready( function( $ ) {
                         if (amount_attr && $amountField.length) {
                             postData[amount_attr] = $amountField.val();
                         }
-                
+
+                        // Send quantity when configured so create_order uses the same qty as capture.
+                        const quantity_attr = $("input[name='cf7pe_quantity']").attr("att-cf7pe-name");
+                        var $quantityField = $();
+                        if (quantity_attr) {
+                            $quantityField = $wpcf7_form.find("[name='" + quantity_attr + "']");
+                            if (!$quantityField.length) {
+                                $quantityField = $("[name='" + quantity_attr + "']");
+                            }
+                            if ($quantityField.length) {
+                                postData.quantity = $quantityField.val();
+                                postData[quantity_attr] = $quantityField.val();
+                            }
+                        }
+
                         $.ajax({
                             url: CF7PE_ajax_object.ajax_url,
                             type: 'POST',
